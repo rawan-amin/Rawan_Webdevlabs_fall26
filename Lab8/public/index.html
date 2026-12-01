@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Posts &amp; Comments</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 720px;
+      margin: 32px auto;
+      padding: 0 16px;
+      background: #fafafa;
+      color: #222;
+      line-height: 1.45;
+    }
+    form, .post-card, .comment-box, .edit-box {
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .comment-box {
+      background: #f7f7f7;
+      margin-top: 12px;
+      margin-bottom: 0;
+    }
+    .edit-box {
+      background: #fffdf5;
+      border-color: #d4b106;
+      margin-top: 10px;
+    }
+    input, textarea {
+      width: 100%;
+      box-sizing: border-box;
+      margin: 6px 0 10px;
+      padding: 8px;
+      font-family: inherit;
+    }
+    button {
+      padding: 6px 12px;
+      margin-right: 6px;
+      cursor: pointer;
+    }
+    .comment-list {
+      margin: 8px 0;
+      padding-left: 18px;
+    }
+    .error {
+      color: #b00020;
+      margin-bottom: 10px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <h1>Posts &amp; Comments</h1>
+  <div id="error" class="error"></div>
+
+  <form id="create-post-form">
+    <h3>New Post</h3>
+    <input id="post-title" type="text" placeholder="Post title" required />
+    <textarea id="post-content" rows="3" placeholder="What's on your mind?" required></textarea>
+    <button type="submit">Publish Post</button>
+  </form>
+
+  <div id="posts-container"></div>
+
+  <script>
+    const API_URL = "http://localhost:3000";
+    const postsContainer = document.getElementById("posts-container");
+    const errorEl = document.getElementById("error");
+
+    function showError(msg) {
+      errorEl.textContent = msg || "";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    async function loadPosts() {
+      showError("");
+      const res = await fetch(`${API_URL}/posts`);
+      const posts = await res.json();
+
+      postsContainer.innerHTML = "";
+      if (posts.length === 0) {
+        postsContainer.innerHTML = "<p>No posts yet. Create one above!</p>";
+        return;
+      }
+
+      for (const post of posts) {
+        const commentsRes = await fetch(`${API_URL}/posts/${post.id}/comments`);
+        const comments = await commentsRes.json();
+
+        const card = document.createElement("div");
+        card.className = "post-card";
+        card.innerHTML = `
+          <h3>${escapeHtml(post.title)} <small>#${post.id}</small></h3>
+          <p>${escapeHtml(post.content)}</p>
+          <button type="button" class="edit-btn">Edit</button>
+          <button type="button" class="delete-btn">Delete</button>
+
+          <div class="edit-box" style="display: none;">
+            <input type="text" class="edit-title" />
+            <textarea rows="2" class="edit-content"></textarea>
+            <button type="button" class="save-edit-btn">Save</button>
+            <button type="button" class="cancel-edit-btn">Cancel</button>
+          </div>
+
+          <div class="comment-box">
+            <strong>Comments (${comments.length})</strong>
+            <ul class="comment-list">
+              ${comments.map((c) => `<li>${escapeHtml(c.content)}</li>`).join("")}
+            </ul>
+            <form class="comment-form">
+              <input type="text" placeholder="Write a comment..." required />
+              <button type="submit">Add Comment</button>
+            </form>
+          </div>
+        `;
+
+        const editBox = card.querySelector(".edit-box");
+        const editTitleInput = card.querySelector(".edit-title");
+        const editContentInput = card.querySelector(".edit-content");
+
+        card.querySelector(".edit-btn").addEventListener("click", () => {
+          editTitleInput.value = post.title;
+          editContentInput.value = post.content;
+          editBox.style.display = "block";
+        });
+
+        card.querySelector(".cancel-edit-btn").addEventListener("click", () => {
+          editBox.style.display = "none";
+        });
+
+        card.querySelector(".save-edit-btn").addEventListener("click", async () => {
+          showError("");
+          const title = editTitleInput.value.trim();
+          const content = editContentInput.value.trim();
+          if (!title || !content) {
+            return showError("Title and content cannot be empty");
+          }
+
+          const updateRes = await fetch(`${API_URL}/posts/${post.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title, content }),
+          });
+
+          if (!updateRes.ok) {
+            const err = await updateRes.json().catch(() => ({}));
+            return showError(err.error || "Failed to update post");
+          }
+          await loadPosts();
+        });
+
+        card.querySelector(".delete-btn").addEventListener("click", async () => {
+          showError("");
+          const delRes = await fetch(`${API_URL}/posts/${post.id}`, {
+            method: "DELETE",
+          });
+          if (!delRes.ok && delRes.status !== 204) {
+            const err = await delRes.json().catch(() => ({}));
+            return showError(err.error || "Failed to delete post");
+          }
+          await loadPosts();
+        });
+
+        card.querySelector(".comment-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          showError("");
+          const input = e.target.querySelector("input");
+          const content = input.value.trim();
+          if (!content) return;
+
+          const commentRes = await fetch(`${API_URL}/posts/${post.id}/comments`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content }),
+          });
+
+          if (!commentRes.ok) {
+            const err = await commentRes.json().catch(() => ({}));
+            return showError(err.error || "Failed to add comment");
+          }
+
+          input.value = "";
+          await loadPosts();
+        });
+
+        postsContainer.appendChild(card);
+      }
+    }
+
+    document.getElementById("create-post-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      showError("");
+      const titleInput = document.getElementById("post-title");
+      const contentInput = document.getElementById("post-content");
+
+      const res = await fetch(`${API_URL}/posts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: titleInput.value.trim(),
+          content: contentInput.value.trim(),
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return showError(err.error || "Failed to create post");
+      }
+
+      titleInput.value = "";
+      contentInput.value = "";
+      await loadPosts();
+    });
+
+    loadPosts();
+  </script>
+</body>
+</html>
