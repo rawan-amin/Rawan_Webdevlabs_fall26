@@ -94,13 +94,13 @@
       }
 
       for (const post of posts) {
-        const commentsRes = await fetch(`${API_URL}/posts/${post.id}/comments`);
+        const commentsRes = await fetch(`${API_URL}/posts/${post._id}/comments`);
         const comments = await commentsRes.json();
 
         const card = document.createElement("div");
         card.className = "post-card";
         card.innerHTML = `
-          <h3>${escapeHtml(post.title)} <small>#${post.id}</small></h3>
+          <h3>${escapeHtml(post.title)} <small>#${post._id}</small></h3>
           <p>${escapeHtml(post.content)}</p>
           <button type="button" class="edit-btn">Edit</button>
           <button type="button" class="delete-btn">Delete</button>
@@ -146,7 +146,7 @@
             return showError("Title and content cannot be empty");
           }
 
-          const updateRes = await fetch(`${API_URL}/posts/${post.id}`, {
+          const updateRes = await fetch(`${API_URL}/posts/${post._id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ title, content }),
@@ -161,7 +161,7 @@
 
         card.querySelector(".delete-btn").addEventListener("click", async () => {
           showError("");
-          const delRes = await fetch(`${API_URL}/posts/${post.id}`, {
+          const delRes = await fetch(`${API_URL}/posts/${post._id}`, {
             method: "DELETE",
           });
           if (!delRes.ok && delRes.status !== 204) {
@@ -178,7 +178,7 @@
           const content = input.value.trim();
           if (!content) return;
 
-          const commentRes = await fetch(`${API_URL}/posts/${post.id}/comments`, {
+          const commentRes = await fetch(`${API_URL}/posts/${post._id}/comments`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ content }),
